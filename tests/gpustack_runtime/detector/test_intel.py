@@ -177,6 +177,83 @@ def _intel_devices():
     ]
 
 
+def test_cdi_generator(monkeypatch):
+    from gpustack_runtime.deployer.cdi import intel as cdi_intel
+    from gpustack_runtime.deployer.cdi.__types__ import ConfigDeviceNode
+
+    monkeypatch.setattr(
+        cdi_intel,
+        "manufacturer_to_cdi_kind",
+        lambda _: "intel.com/gpu",
+    )
+    monkeypatch.setattr(
+        cdi_intel,
+        "device_to_cdi_device_node",
+        lambda path, **_: ConfigDeviceNode(path=path, type_="c"),
+    )
+    config = cdi_intel.IntelGenerator().generate(_intel_devices())
+    assert config.kind == "intel.com/gpu"
+    by_name = {d.name: d for d in config.devices}
+    # Addressable by index, by uuid (= Intel CDI name) and as "all".
+    assert set(by_name) == {
+        "0",
+        "1",
+        "0000-2b-00-0-0xe211",
+        "0000-2f-00-0-0xe211",
+        "all",
+    }
+    paths = [
+        n.path for n in by_name["0000-2f-00-0-0xe211"].container_edits.device_nodes
+    ]
+    assert paths == ["/dev/dri/card1", "/dev/dri/renderD129"]
+    assert len(by_name["all"].container_edits.device_nodes) == 4
+    # No vendor runtime env is injected: Intel has no container runtime.
+    assert not config.container_edits or not config.container_edits.env
+
+
+def test_cdi_generator_skips_devices_without_nodes(monkeypatch, caplog):
+    from gpustack_runtime.deployer.cdi import intel as cdi_intel
+
+    monkeypatch.setattr(
+        cdi_intel,
+        "manufacturer_to_cdi_kind",
+        lambda _: "intel.com/gpu",
+    )
+    monkeypatch.setattr(cdi_intel, "device_to_cdi_device_node", lambda *a, **k: None)
+    with caplog.at_level("WARNING"):
+        assert cdi_intel.IntelGenerator().generate(_intel_devices()) is None
+    assert "No Intel CDI devices generated" in caplog.text
+
+
+def test_cdi_generator_keeps_renderd_when_card_missing(monkeypatch):
+    from gpustack_runtime.deployer.cdi import intel as cdi_intel
+    from gpustack_runtime.deployer.cdi.__types__ import ConfigDeviceNode
+
+    monkeypatch.setattr(
+        cdi_intel,
+        "manufacturer_to_cdi_kind",
+        lambda _: "intel.com/gpu",
+    )
+    monkeypatch.setattr(
+        cdi_intel,
+        "device_to_cdi_device_node",
+        lambda path, **_: (
+            None
+            if "/dev/dri/card" in path
+            else ConfigDeviceNode(path=path, type_="c")
+        ),
+    )
+    config = cdi_intel.IntelGenerator().generate(_intel_devices())
+    assert config is not None
+    by_name = {d.name: d for d in config.devices}
+    assert [n.path for n in by_name["0"].container_edits.device_nodes] == [
+        "/dev/dri/renderD128",
+    ]
+    assert [n.path for n in by_name["1"].container_edits.device_nodes] == [
+        "/dev/dri/renderD129",
+    ]
+
+
 class _FakeStruct:
     def __init__(self, **kw):
         self.__dict__.update(kw)
