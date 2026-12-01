@@ -133,6 +133,7 @@ parametrize-names-type = "csv"
 "gpustack_runtime/detector/pymxsml/*.py" = ["ALL"]
 "gpustack_runtime/detector/pynvml/*.py" = ["ALL"]
 "gpustack_runtime/detector/pyrocmsmi/*.py" = ["ALL"]
+"gpustack_runtime/detector/pyzes/*.py" = ["ALL"]
 "tests/*.py" = ["D", "S101"]
 # The fakes name methods after the vendor's NVML-style symbols and reset the
 # binding's private module state.
